@@ -1,25 +1,21 @@
 import sys
 
 import xbmcplugin, xbmcgui
-from service import api_url, pastdays, futudays, LANG, addon, addonname, PY3, fanart, dictfile, favfile, favscript
+from service import api_url, pastdays, futudays, LANG, addon, addonname, fanart, dictfile, favfile, favscript
 from service import jsonrequest, xmlrequest, get_date_range, create_m3u,  get_stations, convert
 from service import log
-from json import load, dump
+from json import load, dump, loads, dumps
 from datetime import datetime as dt
 from datetime import timedelta as td
+from datetime import timezone as tz
 from os.path import isfile, getmtime, join
 from xml.etree import ElementTree
 from itertools import groupby
+from email.utils import parsedate_to_datetime
 import czech_sort
 
-
-if PY3:
-    #Python3
-    from urllib.parse import parse_qsl, quote, urlencode
-else:
-    #Python2
-    from urlparse import parse_qsl
-    from urllib import quote, urlencode
+MIN_DATE = dt.min.replace(tzinfo=tz.utc)
+from urllib.parse import parse_qsl, quote, urlencode
 
 params = dict(parse_qsl(sys.argv[2].lstrip('?'), keep_blank_values = True))
 method = params.get('method')
@@ -53,6 +49,17 @@ def write_epg(filepath):
 def timestr(t):
     T = t.index('T')
     return t[T + 1:T + 6]
+
+
+def to_seconds(timestr):
+    seconds= 0
+    for part in timestr.split(':'):
+        try:
+            seconds= seconds*60 + int(part, 10)
+        except:
+            return 0
+    return seconds
+ 
 
 def get_poddata():
     data = xmlrequest("https://api.mujrozhlas.cz/rss/podcasts.rss")
@@ -92,7 +99,7 @@ def addContext(li, title):
     else:
         label = LANG(30208)
         action = "add"
-    cm = [(label, "RunScript({},{},{})".format(favscript, title, action)),]
+    cm = [(label, "RunScript({},{},{})".format(favscript, '"{}"'.format(title), action)),]
     li.addContextMenuItems(cm)
 
 
@@ -117,10 +124,21 @@ elif method == 'groups':
         title = i['title']
         li = xbmcgui.ListItem(title, path = i['link'], offscreen=True)
         li.setArt({'fanart':fanart, 'icon':i['image'] if 'image' in i else 'DefaultFolder.png'})
-        li.setInfo('video', {'path':i['link'], 'plot':i['description']})
-        li.setInfo('music', {'title': i['title']})
+        vinfo = li.getVideoInfoTag()
+        vinfo.setPlot(i['description'])
+        minfo = li.getMusicInfoTag()
+        minfo.setTitle(title)
+        minfo.setArtist(i['description'])
+        minfo.setAlbum(i['description'])
+
         addContext(li, title)
-        xbmcplugin.addDirectoryItem(handle, i['link'], li, False)
+        if i['link'].endswith(".rss"):
+            play_url = f"{sys.argv[0]}?method=play_rss&path={quote(i['link'])}&title={quote(title)}&desc={quote(i['description'])}"
+            xbmcplugin.addDirectoryItem(handle, play_url, li, isFolder=True)
+        else:    
+            li.setProperty('IsPlayable', 'true')
+            play_url = f"{sys.argv[0]}?method=play_podcast&path={quote(i['link'])}&title={quote(title)}&desc={quote(i['description'])}&id={quote('podcast3')}"
+            xbmcplugin.addDirectoryItem(handle, play_url, li, isFolder=False)
     xbmcplugin.endOfDirectory(handle, succeeded = True)
 
 elif method == 'podcastsub':
@@ -140,19 +158,31 @@ elif method == 'podcastsub':
             if title in favdata:
                 li = xbmcgui.ListItem(title, path = i['link'], offscreen=True)
                 li.setArt({'fanart':fanart, 'icon':i['image'] if 'image' in i else 'DefaultFolder.png'})
-                li.setInfo('video', {'path':i['link'], 'plot':i['description']})
-                li.setInfo('music', {'title': title})
+                vinfo = li.getVideoInfoTag()
+                vinfo.setPlot(i['description'])
+                minfo = li.getMusicInfoTag()
+                minfo.setTitle(title)
+                minfo.setArtist(i['description'])
+                minfo.setAlbum(i['description'])
+                minfo.setComment(i['description'])
+
                 addContext(li, title)
-                xbmcplugin.addDirectoryItem(handle, i['link'], li, False)
+                play_url = f"{sys.argv[0]}?method=play_rss&path={quote(i['link'])}&title={quote(title)}&desc={quote(i['description'])}&id={quote('podcast')}"
+                xbmcplugin.addDirectoryItem(handle, play_url, li, isFolder=True)
     if subname == 'all':
         for i in poddata:
             title = i['title']
             li = xbmcgui.ListItem(title, path = i['link'], offscreen=True)
             li.setArt({'fanart':fanart, 'icon':i['image'] if 'image' in i else 'DefaultFolder.png'})
-            li.setInfo('video', {'path':i['link'], 'plot':i['description']})
-            li.setInfo('music', {'title': title})
+            vinfo = li.getVideoInfoTag()
+            vinfo.setPlot(i['description'])
+            minfo = li.getMusicInfoTag()
+            minfo.setTitle(title)
+            minfo.setArtist(i['description'])
+            minfo.setAlbum(i['description'])
             addContext(li, title)
-            xbmcplugin.addDirectoryItem(handle, i['link'], li, False)
+            play_url = f"{sys.argv[0]}?method=play_rss&path={quote(i['link'])}&title={quote(title)}&desc={quote(i['description'])}&id={quote('podcast2')}"
+            xbmcplugin.addDirectoryItem(handle, play_url, li, isFolder=True)
 
     elif subname == 'groups': # Grouping by first letter
         grps = [list(ele) for i, ele in groupby(poddata, lambda x: x['title'][0])]
@@ -190,6 +220,7 @@ elif method == 'folder':
             xbmcplugin.addDirectoryItem(handle, url, li, isFolder = True)
         xbmcplugin.endOfDirectory(handle, cacheToDisc = False)
     else:
+        xbmcgui.Window(10000).setProperty('cro_live_just_loaded', foldername)
         stations = get_stations()
         if not stations:
             exit
@@ -207,19 +238,21 @@ elif method == 'folder':
                     stdata = data[st[0]][0]
                     list_item = xbmcgui.ListItem("{} » [COLOR=FF00FFF0]{}[/COLOR] « {}-{}".format(st[1], stdata['title'], timestr(stdata['since']), timestr(stdata['till'])), path=st[3], offscreen=True)
                     plot = stdata['description'] if stdata['description'] else stdata['title']
-                    list_item.setInfo('video', {'path':st[3], 'plot':plot})
-                    list_item.setInfo('music', {'title': "{} » [COLOR=FF00FFF0]{}[/COLOR] « {}-{}".format(st[1], stdata['title'], timestr(stdata['since']), timestr(stdata['till']))})
+                    vinfo = list_item.getVideoInfoTag()
+                    vinfo.setPlot(plot)
                     thumb = stdata['edition']['asset'] if 'asset' in stdata['edition'] else st[4]
                     icon = st[4]
                     list_item.setArt({'icon' : icon, 'thumb' : thumb, 'fanart':fanart})
                     list_item.setProperties({'IsPlayable':'false'})
-                    url = __url__ + '?' + urlencode({'method': 'play', 'path':st[3], 'station':st[1], 'title':stdata['title'], 'thumb':thumb, 'since':stdata['since'],'till':stdata['till'], 'desc':plot})
+                    url = __url__ + '?' + urlencode({'method': 'play', 'path':st[3], 'station':st[1], 'title':stdata['title'], 'thumb':thumb, 'since':stdata['since'],'till':stdata['till'], 'desc':plot, 'genre':'Test011','id':stdata['station']})#NEW
                     is_folder = False
                     listing.append((url, list_item, is_folder))
                 else:
                     list_item = xbmcgui.ListItem(st[1], path=st[3])
-                    list_item.setInfo('video', {'path':st[3], 'plot':st[1]})
-                    list_item.setInfo('music', {'title': st[1]})
+                    vinfo = list_item.getVideoInfoTag()
+                    vinfo.setPlot(st[1])
+                    minfo = list_item.getMusicInfoTag()
+                    minfo.setTitle(st[1])
                     thumb = st[4]
                     list_item.setArt({'thumb' : thumb, 'fanart':fanart})
                     list_item.setProperties({'IsPlayable':'false'})
@@ -230,6 +263,7 @@ elif method == 'folder':
         xbmcplugin.endOfDirectory(handle, cacheToDisc = False)
 
 elif method == 'play':
+    
     path = params.get('path')
     station = params.get('station')
     thumb = params.get('thumb')
@@ -242,17 +276,113 @@ elif method == 'play':
         label = "{} » [COLOR=FF00FFF0]{}[/COLOR] « {}-{}".format(station, title, timestr(since), timestr(till))
         li.setLabel(label)
         duration = (dt.fromisoformat(till)-dt.fromisoformat(since)).total_seconds()
-        li.setInfo('video',{'plot' : description, 'duration':duration, "starttime": since})
-        li.setInfo('music',{'Artist' : title, 'Album' : description, 'Title' : station, 'duration':duration, 'mediatype':'music', "starttime": since})
+        vinfo = li.getVideoInfoTag()
+        vinfo.setPlot(description)
+        minfo = li.getMusicInfoTag()
+        minfo.setTitle(label)
+        minfo.setArtist(description)
+        minfo.setAlbum("DUMMY")
+        minfo.setDuration(int(duration))
     else:
+        log("====================== params = {}".format(repr(params)), False)
+        title = '#####'
+        since = '2026-01-01T00:00:00+01:00'
+        till = '2026-01-01T00:00:01+01:00'
         li.setLabel(station)
-        li.setInfo('video', {})
-        li.setInfo('music',{'Title' : station, 'mediatype':'music'})
+        minfo = li.getMusicInfoTag()
+        minfo.setTitle(station)        
+
     li.setArt({'thumb' : thumb, 'fanart':fanart})
     li.setIsFolder(False)
-    xbmc.Player().play(path, li)
+    
+    separator = '&' if '?' in path else '?'
+    marked_path = f"{path}{separator}source=cro_live"
+    
+    show_data = {
+    'id': params.get('id'),
+    'since': params.get('since'),
+    'till': params.get('till'),
+    'st_name': station,
+    'title': title
+    }
+    json_data = dumps(show_data)
+    xbmcgui.Window(10000).setProperty('cro_live.show_data', json_data)
+    xbmc.Player().play(marked_path, li)
     del li
 
+elif method == 'play_podcast':
+    path = params.get('path')
+    li = xbmcgui.ListItem(path = path)
+    title = params.get('title')
+    duration = params.get('duration')
+    channel = params.get('channel')
+    icon = params.get('icon')
+    description = params.get('desc')
+    label = "{} » [COLOR=FF00FFF0]{}[/COLOR] « {}".format(channel, title, duration)
+    li.setLabel(label)
+    vinfo = li.getVideoInfoTag()
+    vinfo.setPlot(description)
+    minfo = li.getMusicInfoTag()
+    minfo.setTitle(label)
+    minfo.setArtist(description)
+    minfo.setDuration(to_seconds(duration))
+    li.setArt({'icon' : icon, 'thumb' : icon})
+    li.setIsFolder(False)
+    xbmcplugin.setResolvedUrl(handle, True, li)
+    del li
+
+elif method == 'play_rss':
+    path = params.get('path')
+    data = xmlrequest(path)
+    ns = {'itunes': "http://www.itunes.com/dtds/podcast-1.0.dtd"}
+    tree = ElementTree.fromstring(data)
+    subtree = tree.find('channel')
+    channel = subtree.find('title').text
+    img = subtree.find('image')
+    icon = img.find('url').text
+    icon = subtree.findtext('./image/url')
+    if not icon:
+        itunes_img = subtree.find('./itunes:image', ns)
+        if itunes_img is not None:
+            icon = itunes_img.attrib.get('href')
+    poddata = []
+    for item in subtree.iter('item'):
+        encl = item.find('enclosure')
+        link = encl.get('url')
+        if link is not None:
+            poditem = {}
+            poditem['link'] = link
+            poditem['pubdate'] = parsedate_to_datetime(item.find('pubDate').text) if item.find('pubDate').text is not None else MIN_DATE
+            poditem['title'] = item.find('title').text if item.find('title').text is not None else "???"
+            poditem['description'] = item.find('.//itunes:summary', ns).text if item.find('.//itunes:summary', ns).text is not None else "???"
+            poditem['duration'] = item.find('.//itunes:duration', ns).text if item.find('.//itunes:duration', ns).text is not None else "???"
+            poddata.append(poditem)
+    poddata.sort(key = lambda x: x['pubdate'], reverse=False)
+
+    if poddata:
+        items = []
+        num = 0
+        for item in poddata:
+                    num += 1
+                    label = "{} » [COLOR=FF00FFF0]{}[/COLOR] « {}".format(channel, item.get('title'), item.get('duration'))
+                    list_item = xbmcgui.ListItem(label, path=item.get('link'), offscreen=True)
+                    description = item.get('description')
+                    title = item.get('title')
+                    minfo = list_item.getMusicInfoTag()
+                    minfo.setAlbum(description)
+                    minfo.setComment(description)
+                    minfo.setTitle(channel)
+                    minfo.setArtist(title)
+                    vinfo = list_item.getVideoInfoTag()
+                    vinfo.setPlot(description)
+                    list_item.setArt({'icon' : icon},{'thumb' : icon})
+                    list_item.setProperties({'IsPlayable':'true'})
+                    play_url = f"{sys.argv[0]}?method=play_podcast&path={quote(item.get('link'))}&title={quote(title)}&desc={quote(description)}&icon={quote(icon)}&channel={quote(channel)}&duration={quote(item.get('duration'))}"
+                    is_folder = False
+                    items.append((play_url, list_item, is_folder))
+        xbmcplugin.addDirectoryItems(handle, items, len(items))
+        xbmcplugin.endOfDirectory(handle, cacheToDisc = False)
+   
 else: # Main menu
     url = __url__ + '?' + urlencode({'method': 'folder', 'foldername': 'podcasts'})
     li = xbmcgui.ListItem(LANG(30205), offscreen=True)
@@ -280,14 +410,16 @@ if not isfile(dictfile) or (dt.now() - dt.fromtimestamp(getmtime(dictfile))) > t
         link = item.find('link').text
         if link is not None:
             tmpdata = xmlrequest(link)
+            if tmpdata is None:
+                continue
             root = ElementTree.fromstring(tmpdata)
             image = None
             if root:
-                channel=root.find('channel')
+                channel = root.find('channel')
                 if channel:
-                    image=channel.find('image')
+                    image = channel.find('image')
                     if image:
-                        image=image.find('url').text
+                        image = image.find('url').text
             if image is not None:
                 imagedict[link] = image
     with open(dictfile, "w") as outfile:

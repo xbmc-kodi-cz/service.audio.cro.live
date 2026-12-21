@@ -8,6 +8,7 @@ from xml.dom import minidom as miniDom
 from codecs import open as codecs_open
 from datetime import datetime as dt
 from datetime import timedelta as td
+from time import time as timetime
 from json import loads
 from os.path import isfile, getmtime, join
 from sys import version_info
@@ -22,14 +23,10 @@ except ImportError as e:
     except ImportError as ee:
         Image = None
         
-
-PY3 = version_info[0] == 3
-
-if PY3:
-    from urllib.request import Request, urlopen
-    from urllib.error import HTTPError
-else:
-    from urllib2 import Request, urlopen, HTTPError
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from urllib.parse import urlparse
+from urllib.parse import parse_qsl, parse_qs
 
 def addon():
     return xbmcaddon.Addon(id = 'service.audio.cro.live')
@@ -39,7 +36,7 @@ headers = {"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:75.0) Geck
 headers2 = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:75.0) Gecko/20100101 Firefox/75.0', 'Content-Type': 'text/xml; charset=utf-8'}
 
 api_url = "https://api.rozhlas.cz/data/v2/"
-stations_url = "https://api.mujrozhlas.cz/stations"
+stations_url = "https://api.mujrozhlas.cz/stations?page[limit]=50"
 codec = int(addon().getSetting('codec'))
 quality = int(addon().getSetting('quality'))
 flac = addon().getSetting('flac') == 'true'
@@ -60,11 +57,15 @@ epgfile  = join(addon().getSetting('folder'), addon().getSetting('epg'))
 def LANG(id):
     return addon().getLocalizedString(id)
 
-def decode(txt):
-    return txt if PY3 or isinstance(txt, unicode) else txt.decode('utf-8')
+def l_cut(s, ch):
+    ix = s.find(ch)
+    if ix:
+        return s[ix+1:]
+    return s
 
-def encode(txt):
-    return txt if PY3 else txt.encode('utf-8')
+def timestr(t):
+    T = t.index('T')
+    return t[T + 1:T + 6]
 
 def convertTime(t):
     return t.replace('-', '').replace(':', '').replace('T', '').replace('+', ' +')
@@ -113,7 +114,7 @@ def get_stations():
         for i in jsondata['data']:
             if 'type' in i and 'attributes' in i and 'id' in i and i['type'] == 'station':
                 attrs = i['attributes']
-                icon = attrs['asset']['url'] if 'asset' in attrs and 'url' in attrs['asset'] else 'special://home/addons/service.audio.cro.live/resources/logos/%s.jpg' % attrs['code']
+                icon = attrs['logoIcon'] if 'logoIcon' in attrs else 'special://home/addons/service.audio.cro.live/resources/logos/%s.jpg' % attrs['code']
                 if 'code' in attrs and 'shortTitle' in attrs and 'stationType' in attrs and 'audioLinks' in attrs:
                     url = get_links(attrs['audioLinks'])
                     if url is not None:
@@ -228,14 +229,14 @@ def log(message, debug = True):
         else:
             return
     else:
-        level = xbmc.LOGINFO if PY3 else xbmc.LOGNOTICE
-    message = message if PY3 or not isinstance(message, unicode) else message.encode('utf-8')
+        level = xbmc.LOGINFO
     xbmc.log("%s: %s" % (addonname, message), level = level)
+
+
 
 def notify(text, backgr = False, error = False):
     if backgr and addon().getSetting('notif') not in (True, 'true'):
         return
-    text = encode(text)
     icon = xbmcgui.NOTIFICATION_ERROR  if error else addon().getAddonInfo('icon')
     xbmcgui.Dialog().notification(addonname, text, icon, 4500)
 
@@ -282,12 +283,72 @@ def run():
         return 0
     return 2
 
-
+home_win = xbmcgui.Window(10000)
 
 class BackgroundService(xbmc.Monitor):
 
     def __init__(self):
         log('service started', False)
+        self.sig_allover = ""
+        self.sig_regional = ""
+        self.station_map = {}
+        self.last_upd = 0
+        self.show_data = {}
+
+    def updateStationMap(self):
+        crostations = {}
+        jsondata = jsonrequest(stations_url)
+        if jsondata and 'data' in jsondata:
+            for i in jsondata['data']:
+                if 'attributes' in i and 'type' in i and i.get('type') == 'station':
+                    attrs = i.get('attributes')
+                    if 'code' in attrs and 'stationType' in attrs:
+                        crostations[attrs.get('code')] = {'stationType':attrs.get('stationType'), 'title':attrs.get('title','#####')}
+        self.last_upd = int(timetime())
+        self.station_map = crostations
+
+    def get_signature(self, kind):
+        new_sig = ""
+        jsondata = jsonrequest("https://api.rozhlas.cz/data/v2/schedule/now.json")
+        if jsondata and 'data' in jsondata:
+            now_data = jsondata['data']
+            if (now_data):
+                parts = []
+                for code, st_info in self.station_map.items():
+                    if st_info['stationType'] == kind or (kind == 'allover' and st_info['stationType'] == 'abroad'):
+                        epg_list = now_data.get(code, [])
+                        epg_item = epg_list[0] if epg_list else {}
+                        sig = f"{code}:{st_info['title']}:{epg_item.get('since','')}-{epg_item.get('till','')}"
+                        parts.append(sig)
+                new_sig = "|".join(sorted(parts))
+        return new_sig
+
+
+    def check_status(self, kind):
+        new_sig = self.get_signature(kind)
+        if not new_sig:
+            return False
+        if kind=='allover':
+            if new_sig == self.sig_allover:
+                return False
+            else:
+               self.sig_allover = new_sig
+               return True
+        elif kind=='regional':
+            if new_sig == self.sig_regional:
+                return False
+            else:
+               self.sig_regional = new_sig
+               return True
+        
+    def getCurrentStationData(self, st_id):
+        jsondata = jsonrequest("https://api.rozhlas.cz/data/v2/schedule/now.json")
+        if jsondata and 'data' in jsondata:
+            data = jsondata['data']
+            if (data):
+                station = [value for value in data.values() if value and value[0].get('station') == st_id]
+                if station:
+                    return station[0][0]
 
     def update(self):
         res = run()
@@ -295,15 +356,81 @@ class BackgroundService(xbmc.Monitor):
         notify(note, True, error)
 
     def tick(self):
+        player = xbmc.Player()
+        if player.isPlayingAudio():
+            url = player.getPlayingFile()
+            parsed_url = urlparse(url)
+            params = parse_qs(parsed_url.query)
+            if 'source' in params and params.get('source')[0] == 'cro_live':
+                json_data = home_win.getProperty('cro_live.show_data')
+                if json_data:
+                    orig_show_data = loads(json_data)
+                else:
+                    orig_show_data = self.show_data
+                try:
+                        st_id = orig_show_data['id']
+                        st_data = self.getCurrentStationData(st_id)
+                        dt_old = dt.fromisoformat(orig_show_data.get('till').replace('Z', '+00:00'))
+                        dt_new = dt.fromisoformat(st_data.get('till').replace('Z', '+00:00'))
+                        plitem = player.getPlayingItem()
+                        pltag = plitem.getMusicInfoTag()
+                        pltitle = pltag.getTitle()
+                        plartist = pltag.getArtist()
+                        plalbum = pltag.getAlbum()
+                        if (dt_new > dt_old) or (plalbum == "DUMMY"):
+                            stname = orig_show_data.get('st_name')
+                            descr = st_data.get('description')
+                            show = st_data.get('title')
+                            new_title = "{} » [COLOR=FF00FFF0]{}[/COLOR] « {}-{}".format(stname, show, timestr(st_data.get('since')), timestr(st_data.get('till')))
+                            mtag = player.getMusicInfoTag()
+                            mtitle = mtag.getTitle()
+                            if (mtitle=="" or mtitle==pltitle):
+                                item = xbmcgui.ListItem()
+                                item.setPath(url)
+                                item.setLabel(new_title)
+                                tag = item.getMusicInfoTag()
+                                tag.setArtist(descr if descr else show)
+                                tag.setTitle(new_title)
+                                player.updateInfoTag(item)
+                                
+                                home_win.clearProperty('cro_live.show_data')
+                                self.show_data = {
+                                    'id': st_id,
+                                    'since': st_data.get('since'),
+                                    'till': st_data.get('till'),
+                                    'st_name': stname,
+                                    'title': show
+                                }
+                except:
+                    pass
+
+        plugin_name = xbmc.getInfoLabel("Container.PluginName")
+        _now = int(timetime())
+        if plugin_name == 'service.audio.cro.live':
+            folder = xbmc.getInfoLabel("Container.FolderPath")
+            params = dict(parse_qsl(l_cut(folder, '?'), keep_blank_values = True))
+            if 'foldername' in params:
+                foldername = params.get('foldername')
+                if foldername != 'podcasts':
+                    if _now > (self.last_upd+60):
+                        self.updateStationMap()
+                    just_loaded = home_win.getProperty('cro_live_just_loaded')
+                    if just_loaded == foldername:
+                        home_win.clearProperty('cro_live_just_loaded')
+                        self.check_status(foldername)
+                    elif self.check_status(foldername):
+                        xbmc.executebuiltin('Container.Refresh')
+        else:
+            if _now > (self.last_upd+900):
+                self.updateStationMap()
+           
         if isfile(epgfile) and isfile(m3ufile):
             tdiff = dt.now() - dt.fromtimestamp(getmtime(epgfile))
             tlimit = td(hours = period)
-            #tlimit = td(minutes = 5)
             if tdiff >= tlimit:
                 self.update()
         else:
             self.update()
-
 
 if __name__ == '__main__':
     if not isfile(fanart):
@@ -316,8 +443,13 @@ if __name__ == '__main__':
 
     if period:
         monitor = BackgroundService()
+        #init station map
+        monitor.updateStationMap()
+        #init signatures
+        monitor.sig_allover = monitor.get_signature('allover')
+        monitor.sig_regional = monitor.get_signature('regional')
         while not monitor.abortRequested():
-            if monitor.waitForAbort(60):
+            if monitor.waitForAbort(4):
                 break
             monitor.tick()
         log('service stopped', False)

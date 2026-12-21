@@ -1,3 +1,10 @@
+1.7.0 (2026-12-21)
+                   - stanice - nabídka stanic na obrazovce se průběžně aktualizuje podle EPG
+                   - stanice - v přehrávači se zobrazené informace automaticky aktualizují podle EPG
+                   - podcasty - v přehrávači se zobrazuje mnohem více informací (dříve to byl jen název epizody)
+                   - podcasty - po přehrání epizody se automaticky pokračuje další epizodou
+                   - podcasty - je obráceno pořadí zobrazených epizod (nyní od nejstarší k nejnovější)
+
 1.6.0 (2022-10-20) - vylepšení nabídky podcastů (místo dosavadní nabídky všech podcastů je nyní vložena subnabídka s položkami "Všechny", "A - Ž" a "Výběr")
 
 1.5.1 (2022-07-14) - oprava - doplněk nefungoval na některých platformách (PIL import error)

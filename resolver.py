@@ -2,17 +2,15 @@
 import sys
 import xbmc
 from xbmcgui import Dialog
-from service import LANG, addonname, encode, decode, stations_url, codec
-from service import PY3, jsonrequest, log, notify
+from service import LANG, addonname, stations_url, codec
+from service import jsonrequest, log, notify
 from bs4 import BeautifulSoup
 
 base_url = "https://api.mujrozhlas.cz/"
 merid = xbmc.getRegion('meridiem')
 
 def okdialog(message):
-    if PY3:
-        return Dialog().ok(heading=addonname, message = message)
-    return Dialog().ok(heading=addonname, line1 = message)
+    return Dialog().ok(heading=addonname, message = message)
 
 def getNumbers(txt):
     newstr = ''.join((ch if ch in '0123456789' else ' ') for ch in txt)
@@ -56,7 +54,6 @@ def getep(showid, since):
     if count:
         res = []
         resb = []
-#        resc = []
         limit = 30
         since = since[:-3]
         sinceb = since[:-3]
@@ -70,17 +67,12 @@ def getep(showid, since):
                         res.append(itm)
                     if _since[:-3] == sinceb:
                         resb.append(itm)
-#                    if _since[:-6] == sincec:
-#                        resc.append(itm)
         if res:
             log("res = " + repr(res))
             return res
         if resb:
             log("resb =" + repr(resb))
             return resb
-#        if resc:
-#            log("resc =" + repr(resc))
-#            return resc
         return ''
 
     else:
@@ -157,8 +149,8 @@ def get_audio(kind):
     icon = xbmc.getInfoLabel('ListItem.Icon')
     channel = xbmc.getInfoLabel('ListItem.ChannelName')
     statid = None
-    if decode(channel) in chann_dict:
-        statid = decode(chann_dict[decode(channel)])
+    if channel in chann_dict:
+        statid = chann_dict[channel]
     if statid is not None:
         day = parsedate(xbmc.getInfoLabel('ListItem.Date'), xbmc.getInfoLabel('ListItem.StartDate'))
         starttime = parsetime(xbmc.getInfoLabel('ListItem.StartTime'))
@@ -171,12 +163,12 @@ def get_audio(kind):
             if 'next' in links and links['next'] == None:
                 if 'data' in data:
                     data = data['data']
-                    ep1a = [i for i in data if i['attributes']['since'][:-9] == since and encode(i['attributes']['mirroredShow']['title']) == label]
-                    ep2a = [i for i in data if i['attributes']['since'][:-12] == since[:-3] and encode(i['attributes']['mirroredShow']['title']) == label]
-                    ep3a = [i for i in data if i['attributes']['since'][:-15] == since[:-6] and encode(i['attributes']['mirroredShow']['title']) == label]
-                    ep1b = [i for i in data if i['attributes']['since'][:-9] == since and encode(i['attributes']['title']) == label]
-                    ep2b = [i for i in data if i['attributes']['since'][:-12] == since[:-3] and encode(i['attributes']['title']) == label]
-                    ep3b = [i for i in data if i['attributes']['since'][:-15] == since[:-6] and encode(i['attributes']['title']) == label]
+                    ep1a = [i for i in data if i['attributes']['since'][:-9] == since and i['attributes']['mirroredShow']['title'] == label]
+                    ep2a = [i for i in data if i['attributes']['since'][:-12] == since[:-3] and i['attributes']['mirroredShow']['title'] == label]
+                    ep3a = [i for i in data if i['attributes']['since'][:-15] == since[:-6] and i['attributes']['mirroredShow']['title'] == label]
+                    ep1b = [i for i in data if i['attributes']['since'][:-9] == since and i['attributes']['title'] == label]
+                    ep2b = [i for i in data if i['attributes']['since'][:-12] == since[:-3] and i['attributes']['title'] == label]
+                    ep3b = [i for i in data if i['attributes']['since'][:-15] == since[:-6] and i['attributes']['title'] == label]
                     ep1c = [i for i in data if i['attributes']['since'][:-9] == since]
                     ep = ep1a if ep1a else ep1b if ep1b else ep2a if ep2a else ep2b if ep2b else ep3a if ep3a else ep3b if ep3b else ep1c
                     if len(ep) > 1:
@@ -192,7 +184,6 @@ def get_audio(kind):
                             if till >= now:
                                 notify(LANG(30401))
                                 return
-                            #show = ep['relationships']['show']
                             show = ep['attributes']['mirroredShow']
                             if 'data' in show and 'id' in show['data']:
                                 showid = show['data']['id']

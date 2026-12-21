@@ -1,22 +1,18 @@
 # -*- coding: utf-8 -*-
 from resolver import get_audio
 
-#plist.item : (link, title, since, descr, part, total)
 res = get_audio("down")
 plist = []
 if res is not None:
     _label, channel, icon, plist = res
 
 if plist:
-    from service import PY3, addon, notify, log, LANG, decode
+    from service import addon, notify, log, LANG
     from os.path import splitext, basename, join
-    if PY3:
-        from urllib.parse import urlparse
-        from urllib.request import urlopen, Request
-        from urllib.error import HTTPError
-    else:
-        from urlparse import urlparse
-        from urllib2 import urlopen, Request, HTTPError
+    from urllib.parse import urlparse
+    from urllib.request import urlopen, Request
+    from urllib.error import HTTPError
+
     headers = {"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:75.0) Gecko/20100101 Firefox/75.0"}
 
     i = 0
@@ -26,9 +22,9 @@ if plist:
         file_ext = splitext(basename(disassembled.path))[1]
 
         if len(plist) > 1:
-            filename = '%s_%s_%s[%i]%s' % (channel, itm[2].replace(" ", "_").replace(":", "#"), decode(_label), i, file_ext)
+            filename = '%s_%s_%s[%i]%s' % (channel, itm[2].replace(" ", "_").replace(":", "#"), _label, i, file_ext)
         else:
-            filename = '%s_%s_%s%s' % (channel, itm[2].replace(" ","_").replace(":", ""), decode(_label), file_ext)
+            filename = '%s_%s_%s%s' % (channel, itm[2].replace(" ","_").replace(":", ""), _label, file_ext)
         localfile  = join(addon().getSetting('downfolder'), filename).encode('utf-8')
 
         req = Request(itm[0], headers = headers)

@@ -35,16 +35,21 @@ if __name__ == '__main__':
     if len(argv) == 3:
         title = argv[1]
         action = argv[2]
+        txt = '{}: '.format(addonname)
         if action == "add":
             if title not in favdata:
                 favdata.append(title)
-                log('{}: Podcast "{}" byl přidán do Výběru'.format(addonname, title), level = LOGINFO)
-                notify(LANG(30212))
+                notify(LANG(30212).format(title))
+                txt += LANG(30212).format(title)
+                log(txt, level = LOGINFO)
+            else:
+                notify(LANG(30214).format(title))           
         elif action == "remove":
             if title in favdata:
                 favdata.remove(title)
-                log('{}: Podcast "{}" byl odebrán z Výběru'.format(addonname, title), level = LOGINFO)
-                notify(LANG(30213))
+                notify(LANG(30213).format(title))
+                txt += LANG(30213).format(title)
+                log(txt, level = LOGINFO)
                 executebuiltin("Container.Refresh")
         with open(favfile, "w") as outfile:
             dump(favdata, outfile)

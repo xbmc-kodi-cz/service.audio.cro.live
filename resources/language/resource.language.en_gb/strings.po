@@ -123,12 +123,16 @@ msgid "All"
 msgstr ""
 
 msgctxt "#30212"
-msgid 'Podcast "{}" has been added to Selection'
-msgstr ''
+msgid "The podcast \"{}\" has been added to the Selection"
+msgstr ""
 
 msgctxt "#30213"
-msgid 'Podcast "{}" was removed from Selection'
-msgstr ''
+msgid "The podcast \"{}\" was removed from the Selection"
+msgstr ""
+
+msgctxt "#30214"
+msgid "The podcast \"{}\" already exists in the Selection"
+msgstr ""
 
 msgctxt "#30301"
 msgid "*   Play from archive   *"

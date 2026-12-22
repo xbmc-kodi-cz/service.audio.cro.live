@@ -122,6 +122,18 @@ msgctxt "#30211"
 msgid "All"
 msgstr "Všechny"
 
+msgctxt "#30212"
+msgid 'Podcast "{}" has been added to Selection'
+msgstr 'Podcast "{}" byl přidán do Výběru'
+
+msgctxt "#30213"
+msgid 'Podcast "{}" was removed from Selection'
+msgstr 'Podcast "{}" byl odebrán z Výběru'
+
+msgctxt "#30213"
+msgid "All"
+msgid 'Podcast "{}" was removed from Selection'
+
 msgctxt "#30301"
 msgid "*   Play from archive   *"
 msgstr "*   Přehrát z archivu   *"

@@ -31,6 +31,7 @@ from urllib.parse import parse_qsl, parse_qs
 def addon():
     return xbmcaddon.Addon(id = 'service.audio.cro.live')
 
+home_win = xbmcgui.Window(10000)
 addonname   = addon().getAddonInfo('name')
 headers = {"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:75.0) Gecko/20100101 Firefox/75.0", "Content-Type":"application/json"}
 headers2 = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:75.0) Gecko/20100101 Firefox/75.0', 'Content-Type': 'text/xml; charset=utf-8'}
@@ -232,8 +233,6 @@ def log(message, debug = True):
         level = xbmc.LOGINFO
     xbmc.log("%s: %s" % (addonname, message), level = level)
 
-
-
 def notify(text, backgr = False, error = False):
     if backgr and addon().getSetting('notif') not in (True, 'true'):
         return
@@ -283,7 +282,6 @@ def run():
         return 0
     return 2
 
-home_win = xbmcgui.Window(10000)
 
 class BackgroundService(xbmc.Monitor):
 
@@ -322,7 +320,6 @@ class BackgroundService(xbmc.Monitor):
                         parts.append(sig)
                 new_sig = "|".join(sorted(parts))
         return new_sig
-
 
     def check_status(self, kind):
         new_sig = self.get_signature(kind)
@@ -424,13 +421,14 @@ class BackgroundService(xbmc.Monitor):
             if _now > (self.last_upd+900):
                 self.updateStationMap()
            
-        if isfile(epgfile) and isfile(m3ufile):
-            tdiff = dt.now() - dt.fromtimestamp(getmtime(epgfile))
-            tlimit = td(hours = period)
-            if tdiff >= tlimit:
+        if period:
+            if isfile(epgfile) and isfile(m3ufile):
+                tdiff = dt.now() - dt.fromtimestamp(getmtime(epgfile))
+                tlimit = td(hours = period)
+                if tdiff >= tlimit:
+                    self.update()
+            else:
                 self.update()
-        else:
-            self.update()
 
 if __name__ == '__main__':
     if not isfile(fanart):
@@ -441,17 +439,16 @@ if __name__ == '__main__':
         else:
         	fanart = addon().getAddonInfo('fanart')
 
-    if period:
-        monitor = BackgroundService()
-        #init station map
-        monitor.updateStationMap()
-        #init signatures
-        monitor.sig_allover = monitor.get_signature('allover')
-        monitor.sig_regional = monitor.get_signature('regional')
-        while not monitor.abortRequested():
-            if monitor.waitForAbort(4):
-                break
-            monitor.tick()
-        log('service stopped', False)
-        del monitor
-        sys.exit()
+    monitor = BackgroundService()
+    #init station map
+    monitor.updateStationMap()
+    #init signatures
+    monitor.sig_allover = monitor.get_signature('allover')
+    monitor.sig_regional = monitor.get_signature('regional')
+    while not monitor.abortRequested():
+        if monitor.waitForAbort(4):
+            break
+        monitor.tick()
+    log('service stopped', False)
+    del monitor
+    sys.exit()

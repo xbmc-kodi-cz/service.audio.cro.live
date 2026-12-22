@@ -50,7 +50,6 @@ def timestr(t):
     T = t.index('T')
     return t[T + 1:T + 6]
 
-
 def to_seconds(timestr):
     seconds= 0
     for part in timestr.split(':'):
@@ -60,7 +59,6 @@ def to_seconds(timestr):
             return 0
     return seconds
  
-
 def get_poddata():
     data = xmlrequest("https://api.mujrozhlas.cz/rss/podcasts.rss")
     tree = ElementTree.fromstring(data)
@@ -99,7 +97,7 @@ def addContext(li, title):
     else:
         label = LANG(30208)
         action = "add"
-    cm = [(label, "RunScript({},{},{})".format(favscript, '"{}"'.format(title), action)),]
+    cm = [(label, 'RunScript("{}","{}","{}")'.format(favscript, title.replace('"', '\\"'), action))]
     li.addContextMenuItems(cm)
 
 
@@ -130,7 +128,6 @@ elif method == 'groups':
         minfo.setTitle(title)
         minfo.setArtist(i['description'])
         minfo.setAlbum(i['description'])
-
         addContext(li, title)
         if i['link'].endswith(".rss"):
             play_url = f"{sys.argv[0]}?method=play_rss&path={quote(i['link'])}&title={quote(title)}&desc={quote(i['description'])}"
@@ -165,7 +162,6 @@ elif method == 'podcastsub':
                 minfo.setArtist(i['description'])
                 minfo.setAlbum(i['description'])
                 minfo.setComment(i['description'])
-
                 addContext(li, title)
                 play_url = f"{sys.argv[0]}?method=play_rss&path={quote(i['link'])}&title={quote(title)}&desc={quote(i['description'])}&id={quote('podcast')}"
                 xbmcplugin.addDirectoryItem(handle, play_url, li, isFolder=True)
@@ -183,7 +179,6 @@ elif method == 'podcastsub':
             addContext(li, title)
             play_url = f"{sys.argv[0]}?method=play_rss&path={quote(i['link'])}&title={quote(title)}&desc={quote(i['description'])}&id={quote('podcast2')}"
             xbmcplugin.addDirectoryItem(handle, play_url, li, isFolder=True)
-
     elif subname == 'groups': # Grouping by first letter
         grps = [list(ele) for i, ele in groupby(poddata, lambda x: x['title'][0])]
         for gr in grps:
@@ -263,7 +258,6 @@ elif method == 'folder':
         xbmcplugin.endOfDirectory(handle, cacheToDisc = False)
 
 elif method == 'play':
-    
     path = params.get('path')
     station = params.get('station')
     thumb = params.get('thumb')
@@ -284,20 +278,16 @@ elif method == 'play':
         minfo.setAlbum("DUMMY")
         minfo.setDuration(int(duration))
     else:
-        log("====================== params = {}".format(repr(params)), False)
         title = '#####'
-        since = '2026-01-01T00:00:00+01:00'
-        till = '2026-01-01T00:00:01+01:00'
+        since = '2050-01-01T00:00:00+01:00'
+        till = '2050-01-01T00:00:01+01:00'
         li.setLabel(station)
         minfo = li.getMusicInfoTag()
         minfo.setTitle(station)        
-
     li.setArt({'thumb' : thumb, 'fanart':fanart})
     li.setIsFolder(False)
-    
     separator = '&' if '?' in path else '?'
     marked_path = f"{path}{separator}source=cro_live"
-    
     show_data = {
     'id': params.get('id'),
     'since': params.get('since'),
@@ -358,7 +348,6 @@ elif method == 'play_rss':
             poditem['duration'] = item.find('.//itunes:duration', ns).text if item.find('.//itunes:duration', ns).text is not None else "???"
             poddata.append(poditem)
     poddata.sort(key = lambda x: x['pubdate'], reverse=False)
-
     if poddata:
         items = []
         num = 0
@@ -375,7 +364,7 @@ elif method == 'play_rss':
                     minfo.setArtist(title)
                     vinfo = list_item.getVideoInfoTag()
                     vinfo.setPlot(description)
-                    list_item.setArt({'icon' : icon},{'thumb' : icon})
+                    list_item.setArt({'icon' : icon, 'thumb' : icon})
                     list_item.setProperties({'IsPlayable':'true'})
                     play_url = f"{sys.argv[0]}?method=play_podcast&path={quote(item.get('link'))}&title={quote(title)}&desc={quote(description)}&icon={quote(icon)}&channel={quote(channel)}&duration={quote(item.get('duration'))}"
                     is_folder = False
